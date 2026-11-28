@@ -33,12 +33,12 @@ const faqSchema = (items) => ({
   })),
 });
 
-function head({ title, description, path, graph }) {
+function head({ title, description, path, graph, noindex }) {
   const canonical = url(path);
   return [
     `<title>${esc(title)}</title>`,
     `<meta name="description" content="${esc(description)}" />`,
-    `<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />`,
+    `<meta name="robots" content="${noindex ? "noindex, follow" : "index, follow, max-image-preview:large, max-snippet:-1"}" />`,
     `<link rel="canonical" href="${canonical}" />`,
     `<link rel="alternate" hreflang="he-IL" href="${canonical}" />`,
     `<link rel="alternate" hreflang="x-default" href="${canonical}" />`,
@@ -117,6 +117,15 @@ const routes = [
       faqSchema(page.faq),
     ],
   })),
+  {
+    // Campaign landing page: kept out of search results so it does not compete with the home page.
+    path: "/register",
+    file: "register/index.html",
+    title: "הרשמה ל-scottbet | 100% בונוס על ההפקדה הראשונה",
+    description: "נרשמים ל-scottbet בדקה: 100% בונוס על ההפקדה הראשונה ועד 20% החזר חודשי. בלי סוכנים, תשלום זכיות מיידי ותמיכה 24/7.",
+    noindex: true,
+    graph: [organization],
+  },
 ];
 
 for (const route of routes) {
@@ -132,7 +141,7 @@ for (const route of routes) {
 
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${routes.map((route) => `  <url><loc>${url(route.path)}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>${route.path === "/" ? "1.0" : "0.8"}</priority></url>`).join("\n")}
+${routes.filter((route) => !route.noindex).map((route) => `  <url><loc>${url(route.path)}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>${route.path === "/" ? "1.0" : "0.8"}</priority></url>`).join("\n")}
 </urlset>
 `;
 await writeFile(resolve(dist, "sitemap.xml"), sitemap);

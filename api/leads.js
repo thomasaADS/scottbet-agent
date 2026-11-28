@@ -52,6 +52,7 @@ export default async function handler(request, response) {
       `שם: ${lead.name}`,
       `טלפון: ${lead.phone}`,
       `קמפיין: ${campaign || "ישיר"}`,
+      `עמוד: ${lead.placement === "register" ? "עמוד הרשמה (/register)" : "דף הבית"}`,
       `זמן: ${time}`,
     ].join("\n");
     deliveries.push(

@@ -267,7 +267,7 @@ function validate(name: string, phone: string, ageConfirmed: boolean): string {
   return "";
 }
 
-function BonusForm() {
+function BonusForm({ placement }: { placement: string }) {
   const [done, setDone] = useState(false);
   const [status, setStatus] = useState<"idle" | "sending">("idle");
   const [error, setError] = useState("");
@@ -289,7 +289,7 @@ function BonusForm() {
       phone: String(data.get("phone") ?? ""),
       ageConfirmed: data.get("ageConfirmed") === "on",
       source: window.location.search,
-      placement: "footer",
+      placement,
       eventId: newEventId("lead"),
     };
     const problem = validate(payload.name, payload.phone, payload.ageConfirmed);
@@ -356,6 +356,22 @@ function BonusForm() {
   );
 }
 
+function PaymentMethods() {
+  return (
+    <ul aria-label="אמצעי תשלום" className="payment-methods">
+      <li aria-label="Visa" title="Visa"><img alt="" src="/images/pay/visa.svg" /></li>
+      <li aria-label="Mastercard" title="Mastercard"><img alt="" src="/images/pay/mastercard.svg" /></li>
+      <li aria-label="American Express" title="American Express"><img alt="" src="/images/pay/americanexpress.svg" /></li>
+      <li aria-label="Bit" title="Bit"><span className="font-black bit-mark" dir="ltr">bit</span></li>
+      <li aria-label="PayBox" title="PayBox"><span className="font-black paybox-mark" dir="ltr">PayBox</span></li>
+      <li aria-label="קריפטו" title="קריפטו">
+        <img alt="" src="/images/pay/bitcoin.svg" />
+        <span className="text-black/70 text-sm font-bold">קריפטו</span>
+      </li>
+    </ul>
+  );
+}
+
 function Signup() {
   return (
     <section aria-labelledby="signup-title" className="lead-form" id="signup">
@@ -367,21 +383,11 @@ function Signup() {
           </p>
         </div>
         <div className="form-card">
-          <BonusForm />
+          <BonusForm placement="footer" />
         </div>
         <div aria-labelledby="payments-title" className="flex flex-col gap-4" role="region">
           <h3 className="text-white font-bold md:text-xl text-lg" id="payments-title">אמצעי תשלום להפקדה ולמשיכה</h3>
-          <ul aria-label="אמצעי תשלום" className="payment-methods">
-            <li aria-label="Visa" title="Visa"><img alt="" src="/images/pay/visa.svg" /></li>
-            <li aria-label="Mastercard" title="Mastercard"><img alt="" src="/images/pay/mastercard.svg" /></li>
-            <li aria-label="American Express" title="American Express"><img alt="" src="/images/pay/americanexpress.svg" /></li>
-            <li aria-label="Bit" title="Bit"><span className="font-black bit-mark" dir="ltr">bit</span></li>
-            <li aria-label="PayBox" title="PayBox"><span className="font-black paybox-mark" dir="ltr">PayBox</span></li>
-            <li aria-label="קריפטו" title="קריפטו">
-              <img alt="" src="/images/pay/bitcoin.svg" />
-              <span className="text-black/70 text-sm font-bold">קריפטו</span>
-            </li>
-          </ul>
+          <PaymentMethods />
         </div>
       </div>
     </section>
@@ -407,7 +413,88 @@ function Home() {
   );
 }
 
+const REGISTER_POINTS = [
+  { title: "תשלום מיידי", text: "הזכיות ישירות אליכם" },
+  { title: "בלי סוכנים", text: "אתם מול האתר" },
+  { title: "תמיכה 24/7", text: "צוות דובר עברית" },
+];
+
+/** Stand-alone signup page for paid campaigns: one goal, no distractions. */
+function RegisterPage() {
+  return (
+    <>
+      <nav>
+        <a aria-label="scottbet, עמוד הבית" href="/">
+          <img alt="scottbet" className="h-7 md:h-9 w-auto" height={36} src="/images/brand-logo.svg" width={198} />
+        </a>
+      </nav>
+      <main>
+        <section aria-labelledby="register-title" className="lead-form register" id="signup">
+          <div className="register__grid">
+            <div className="register__pitch">
+              <p className="hero-kicker">אתר אירופאי · נוסד בלונדון ב-2018 · בלי סוכנים</p>
+              <h1 className="section-title" id="register-title">100% בונוס על ההפקדה הראשונה</h1>
+              <p className="section-lead">ועד 20% החזר חודשי על הפסדים. משאירים שם וטלפון, האתר נפתח ומשלימים שם את ההרשמה.</p>
+              <ul className="register__points">
+                {REGISTER_POINTS.map((point) => (
+                  <li key={point.title}>
+                    <b>{point.title}</b>
+                    <span>{point.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="register__form">
+              <div className="form-card">
+                <BonusForm placement="register" />
+              </div>
+              <p className="register__terms">ההטבות בכפוף לתקנון האתר · 18+ בלבד</p>
+            </div>
+          </div>
+        </section>
+
+        {TESTIMONIALS.length > 0 ? (
+          <section aria-labelledby="register-reviews" className="site-tour register-reviews">
+            <div className="max-w-6xl mx-auto flex flex-col gap-8">
+              <h2 className="section-title text-center" id="register-reviews">השחקנים שלנו מספרים</h2>
+              <ul className="testimonials">
+                {TESTIMONIALS.slice(0, 3).map((item) => (
+                  <li key={`${item.name}-${item.city}`}>
+                    <blockquote>{item.text}</blockquote>
+                    <footer>
+                      <span aria-hidden="true" className="testimonials__avatar">{item.name.charAt(0)}</span>
+                      <span className="testimonials__who">
+                        <b>{item.name}, {item.age}</b>
+                        <span>{item.city}</span>
+                      </span>
+                    </footer>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ) : null}
+
+        <section aria-labelledby="register-pay" className="lead-form register-pay">
+          <div className="max-w-xl w-full flex flex-col gap-4 text-center">
+            <h2 className="text-white font-bold md:text-xl text-lg" id="register-pay">אמצעי תשלום להפקדה ולמשיכה</h2>
+            <PaymentMethods />
+          </div>
+        </section>
+      </main>
+      <footer className="site-footer">
+        <img alt="scottbet" className="h-8 w-auto" height={32} loading="lazy" src="/images/brand-logo.svg" width={176} />
+        <p>
+          <b>18+</b> · הימרו באחריות. ההימורים מיועדים לבגירים בלבד וכרוכים בסיכון כספי. ההטבות כפופות לתקנון האתר.
+        </p>
+      </footer>
+      <WhatsappFab />
+    </>
+  );
+}
+
 export default function App({ path }: { path: string }) {
+  if (path.replace(/^\/+|\/+$/g, "") === "register") return <RegisterPage />;
   const page = findPage(path);
   return page ? <ArticlePage page={page} /> : <Home />;
 }

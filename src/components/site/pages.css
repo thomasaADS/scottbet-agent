@@ -396,3 +396,99 @@
 @media (prefers-reduced-motion: reduce) {
   .wa-fab { animation: none; }
 }
+
+/* ---- /register campaign page ---- */
+.register {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding-top: 6.5rem;
+  padding-bottom: 3.5rem;
+}
+
+.register__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 3rem;
+  width: 100%;
+  max-width: 68rem;
+}
+
+.register__pitch {
+  display: grid;
+  justify-items: start;
+  gap: 1.1rem;
+  text-align: start;
+}
+
+.register__pitch .section-title {
+  font-size: clamp(2.3rem, 5vw, 4rem);
+  line-height: 1.1;
+}
+
+.register__pitch .section-lead {
+  margin-inline: 0;
+}
+
+.register__points {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  width: 100%;
+  margin-top: 0.6rem;
+}
+
+.register__points li {
+  display: grid;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 0.9rem;
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
+
+.register__points b {
+  font-family: "Rubik", "Heebo", sans-serif;
+  font-weight: 900;
+  color: #ffd84a;
+}
+
+.register__points span {
+  font-size: 0.85rem;
+  opacity: 0.9;
+}
+
+.register__form {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.register__terms {
+  color: rgb(255 255 255 / 0.8);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.register-reviews {
+  padding: 4rem 1.25rem;
+}
+
+.register-pay {
+  display: grid;
+  place-items: center;
+  padding-block: 3rem;
+}
+
+@media (max-width: 860px) {
+  .register { padding-top: 5.5rem; place-items: start center; }
+  .register__grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; justify-items: center; text-align: center; }
+  .register__pitch, .register__form { display: contents; }
+  .register__pitch .section-lead { margin-inline: auto; }
+  .register__grid > *, .register__pitch > * { text-align: center; }
+  .register__grid .form-card { order: 4; width: 100%; }
+  .register__terms { order: 5; }
+  .register__points { order: 6; margin-top: 0.4rem; }
+  .register__pitch .hero-kicker { font-size: 0.85rem; }
+}
+}
