@@ -45,7 +45,15 @@ export default async function handler(request, response) {
   }
 
   if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
-    const text = `ליד חדש מהאתר\nשם: ${lead.name}\nטלפון: ${lead.phone}\nמקור: ${lead.source || "ישיר"}`;
+    const campaign = new URLSearchParams(lead.source).get("utm_campaign") || new URLSearchParams(lead.source).get("utm_source");
+    const time = new Date().toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "short" });
+    const text = [
+      "🟢 ליד חדש מהאתר",
+      `שם: ${lead.name}`,
+      `טלפון: ${lead.phone}`,
+      `קמפיין: ${campaign || "ישיר"}`,
+      `זמן: ${time}`,
+    ].join("\n");
     deliveries.push(
       fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: "POST",
