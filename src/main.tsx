@@ -2,6 +2,9 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 
 import App from "./App";
+import { rememberFirstTouch } from "./attribution";
+
+rememberFirstTouch();
 
 const root = document.getElementById("root");
 if (root) {

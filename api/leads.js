@@ -6,6 +6,7 @@
 // silently dropped.
 
 import { sendMetaEvent } from "./_lib/meta.js";
+import { describeSource } from "./_lib/source.js";
 
 function clean(value, max) {
   return String(value ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
@@ -23,9 +24,13 @@ export default async function handler(request, response) {
     phone: clean(body.phone, 20).replace(/[\s-]/g, ""),
     ageConfirmed: body.ageConfirmed === true,
     source: clean(body.source, 500),
+    referrer: clean(body.referrer, 120),
     placement: clean(body.placement, 40),
     receivedAt: new Date().toISOString(),
   };
+
+  const origin = describeSource(lead.source, lead.referrer);
+  lead.sourceLabel = origin.label;
 
   if (lead.name.length < 2) return response.status(400).json({ error: "נא להזין שם מלא" });
   if (!/^\+?\d{9,15}$/.test(lead.phone)) return response.status(400).json({ error: "מספר טלפון לא תקין" });
@@ -52,7 +57,8 @@ export default async function handler(request, response) {
     const firstName = lead.name.split(/\s+/)[0];
     const greeting = `היי ${firstName}, כאן scottbet 👋 קיבלנו את הפרטים שהשארת באתר.`;
     const text = [
-      "🟢 ליד חדש · מקור: טופס באתר",
+      "🟢 ליד חדש · טופס באתר",
+      `${origin.icon} הגיע מ: ${origin.label}`,
       `שם: ${lead.name}`,
       `טלפון: ${lead.phone}`,
       `קמפיין: ${campaign || "ישיר"}`,

@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import { Nav, SiteFooter, WhatsappFab } from "@/components/site/chrome";
 import { DemoGames } from "@/components/site/games";
+import { firstTouch } from "@/attribution";
 import { PAYOUT_PROOFS, TESTIMONIALS } from "@/content/social-proof";
 import { ArticlePage } from "@/Page";
 import { HOME_FAQ, findPage } from "@/seo/pages";
@@ -20,7 +21,7 @@ const TRACKING = /^(utm_\w+|gclid|fbclid|ttclid)$/;
 function siteUrl(): string {
   try {
     const url = new URL(site.platformUrl);
-    new URLSearchParams(window.location.search).forEach((value, key) => {
+    new URLSearchParams(firstTouch().search).forEach((value, key) => {
       if (TRACKING.test(key)) url.searchParams.set(key, value);
     });
     return url.toString();
@@ -288,7 +289,8 @@ function BonusForm({ placement }: { placement: string }) {
       name: String(data.get("name") ?? ""),
       phone: String(data.get("phone") ?? ""),
       ageConfirmed: data.get("ageConfirmed") === "on",
-      source: window.location.search,
+      source: firstTouch().search,
+      referrer: firstTouch().referrer,
       placement,
       eventId: newEventId("lead"),
     };
