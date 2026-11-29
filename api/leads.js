@@ -47,8 +47,12 @@ export default async function handler(request, response) {
   if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
     const campaign = new URLSearchParams(lead.source).get("utm_campaign") || new URLSearchParams(lead.source).get("utm_source");
     const time = new Date().toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "short" });
+    const digits = lead.phone.replace(/\D/g, "");
+    const international = digits.startsWith("972") ? digits : digits.startsWith("0") ? `972${digits.slice(1)}` : digits;
+    const firstName = lead.name.split(/\s+/)[0];
+    const greeting = `היי ${firstName}, כאן scottbet 👋 קיבלנו את הפרטים שהשארת באתר.`;
     const text = [
-      "🟢 ליד חדש מהאתר",
+      "🟢 ליד חדש · מקור: טופס באתר",
       `שם: ${lead.name}`,
       `טלפון: ${lead.phone}`,
       `קמפיין: ${campaign || "ישיר"}`,
@@ -59,7 +63,13 @@ export default async function handler(request, response) {
       fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text }),
+        body: JSON.stringify({
+          chat_id: TELEGRAM_CHAT_ID,
+          text,
+          reply_markup: {
+            inline_keyboard: [[{ text: "💬 שליחת וואטסאפ", url: `https://wa.me/${international}?text=${encodeURIComponent(greeting)}` }]],
+          },
+        }),
       }),
     );
   }
