@@ -6,6 +6,7 @@
 // silently dropped.
 
 import { sendMetaEvent } from "./_lib/meta.js";
+import { checkToken, clientInfo, repeatCounts } from "./_lib/guard.js";
 import { describeSource } from "./_lib/source.js";
 
 function clean(value, max) {
@@ -31,10 +32,34 @@ export default async function handler(request, response) {
 
   const origin = describeSource(lead.source, lead.referrer);
   lead.sourceLabel = origin.label;
+  const client = clientInfo(request);
+
+  // Bots: hidden field filled, or no valid page token / submitted too fast.
+  // Answer "ok" so the sender cannot tell it was dropped.
+  const tokenState = checkToken(body.token);
+  if (clean(body.website, 200) || tokenState !== "ok") {
+    console.warn("Lead dropped", JSON.stringify({ reason: clean(body.website, 200) ? "honeypot" : tokenState, ip: client.ip, country: client.country, name: lead.name, phone: lead.phone }));
+    return response.status(200).json({ ok: true, count: false });
+  }
 
   if (lead.name.length < 2) return response.status(400).json({ error: "נא להזין שם מלא" });
-  if (!/^\+?\d{9,15}$/.test(lead.phone)) return response.status(400).json({ error: "מספר טלפון לא תקין" });
+  const local = lead.phone.replace(/^\+?972/, "0");
+  if (!/^05\d{8}$/.test(local)) return response.status(400).json({ error: "נא להזין מספר נייד ישראלי תקין" });
+  lead.phone = local;
   if (!lead.ageConfirmed) return response.status(400).json({ error: "יש לאשר גיל 18+" });
+
+  // Warning signs: shown in Telegram, and the lead is not reported to Meta.
+  const repeats = repeatCounts(client.ip, lead.phone);
+  const warnings = [];
+  if (repeats.sameIp > 0) warnings.push(`אותה כתובת IP שלחה כבר ${repeats.sameIp} לידים ב-24 שעות`);
+  if (repeats.samePhone > 0) warnings.push("המספר כבר נשלח קודם");
+  if (client.country && client.country !== "IL") warnings.push(`נשלח מחוץ לישראל (${client.country})`);
+  const params = new URLSearchParams(lead.source);
+  const fromMetaAd = Boolean(params.get("fbclid")) || /(^|;\s*)_fbc=/.test(String(request.headers.cookie || "")) || /^(facebook|fb|instagram|ig|meta)$/i.test(params.get("utm_source") || "");
+  const countForMeta = warnings.length === 0 && fromMetaAd;
+  lead.ip = client.ip;
+  lead.country = client.country;
+  lead.suspicious = warnings.length > 0;
 
   const { LEADS_WEBHOOK_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = process.env;
   const deliveries = [];
@@ -57,13 +82,16 @@ export default async function handler(request, response) {
     const firstName = lead.name.split(/\s+/)[0];
     const greeting = `היי ${firstName}, כאן scottbet 👋 קיבלנו את הפרטים שהשארת באתר.`;
     const text = [
-      "🟢 ליד חדש · טופס באתר",
+      warnings.length ? "⚠️ ליד חשוד · טופס באתר" : "🟢 ליד חדש · טופס באתר",
+      ...warnings.map((warning) => `⚠️ ${warning}`),
       `${origin.icon} הגיע מ: ${origin.label}`,
       `שם: ${lead.name}`,
       `טלפון: ${lead.phone}`,
       `קמפיין: ${campaign || "ישיר"}`,
       `עמוד: ${lead.placement === "register" ? "עמוד הרשמה (/register)" : "דף הבית"}`,
       `זמן: ${time}`,
+      `IP: ${client.ip || "?"} · ${client.city ? `${client.city}, ` : ""}${client.country || "?"} · ${client.device}`,
+      countForMeta ? "📊 נספר בפיקסל של מטא" : "🚫 לא נספר בפיקסל (לא הגיע ממודעת מטא, או חשוד)",
     ].join("\n");
     deliveries.push(
       fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -94,7 +122,7 @@ export default async function handler(request, response) {
 
   // The lead reached a destination, so count it as a conversion server-side too.
   const eventId = clean(body.eventId, 80);
-  if (/^[\w-]{6,80}$/.test(eventId)) {
+  if (countForMeta && /^[\w-]{6,80}$/.test(eventId)) {
     await sendMetaEvent(request, {
       name: "Lead",
       eventId,
@@ -104,5 +132,5 @@ export default async function handler(request, response) {
     });
   }
 
-  return response.status(200).json({ ok: true });
+  return response.status(200).json({ ok: true, count: countForMeta });
 }

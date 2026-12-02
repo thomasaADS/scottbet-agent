@@ -491,3 +491,13 @@
   .register__points { order: 6; margin-top: 0.4rem; }
   .register__pitch .hero-kicker { font-size: 0.85rem; }
 }
+
+/* Hidden trap field: real visitors never see or fill it. */
+.hp-field {
+  position: absolute !important;
+  left: -10000px !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

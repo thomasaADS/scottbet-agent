@@ -282,8 +282,23 @@ function BonusForm({ placement }: { placement: string }) {
     }
   }, []);
 
+  const token = useRef("");
+
+  useEffect(() => {
+    fetch("/api/form-token")
+      .then((r) => r.json())
+      .then((d: { token?: string }) => {
+        token.current = d.token ?? "";
+      })
+      .catch(() => undefined);
+  }, []);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!token.current) {
+      const d = (await fetch("/api/form-token").then((r) => r.json()).catch(() => ({}))) as { token?: string };
+      token.current = d.token ?? "";
+    }
     const data = new FormData(event.currentTarget);
     const payload = {
       name: String(data.get("name") ?? ""),
@@ -293,6 +308,8 @@ function BonusForm({ placement }: { placement: string }) {
       referrer: firstTouch().referrer,
       placement,
       eventId: newEventId("lead"),
+      token: token.current,
+      website: String(data.get("website") ?? ""),
     };
     const problem = validate(payload.name, payload.phone, payload.ageConfirmed);
     if (problem) {
@@ -308,13 +325,13 @@ function BonusForm({ placement }: { placement: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      const body = (await response.json().catch(() => ({}))) as { error?: string; count?: boolean };
       if (!response.ok) throw new Error(body.error || "שגיאה בשליחה, נסו שוב");
       if (tab) {
         tab.opener = null;
         tab.location.href = siteUrl();
       }
-      trackPixel("Lead", payload.eventId);
+      if (body.count) trackPixel("Lead", payload.eventId);
       setOpened(Boolean(tab));
       setStatus("idle");
       setDone(true);
@@ -346,6 +363,7 @@ function BonusForm({ placement }: { placement: string }) {
     <form aria-label="קבלת בונוס - תחתון" className="bonus-form" noValidate onSubmit={submit}>
       <input aria-label="שם מלא" autoComplete="name" maxLength={100} name="name" placeholder="שם מלא" />
       <input aria-label="טלפון נייד" autoComplete="tel" dir="ltr" inputMode="tel" maxLength={20} name="phone" placeholder="טלפון נייד" type="tel" />
+      <input aria-hidden="true" autoComplete="off" className="hp-field" name="website" tabIndex={-1} />
       <label className="bonus-consent">
         <input name="ageConfirmed" type="checkbox" />
         <span>אני מעל גיל 18 ומאשר/ת קבלת פניות לגבי ההטבה</span>
