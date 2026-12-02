@@ -6,7 +6,7 @@
 // silently dropped.
 
 import { sendMetaEvent } from "./_lib/meta.js";
-import { checkToken, clientInfo, repeatCounts } from "./_lib/guard.js";
+import { checkToken, clientInfo, isBlocked, looksLikeVpn, networkInfo, repeatCounts } from "./_lib/guard.js";
 import { describeSource } from "./_lib/source.js";
 
 function clean(value, max) {
@@ -37,8 +37,11 @@ export default async function handler(request, response) {
   // Bots: hidden field filled, or no valid page token / submitted too fast.
   // Answer "ok" so the sender cannot tell it was dropped.
   const tokenState = checkToken(body.token);
-  if (clean(body.website, 200) || tokenState !== "ok") {
-    console.warn("Lead dropped", JSON.stringify({ reason: clean(body.website, 200) ? "honeypot" : tokenState, ip: client.ip, country: client.country, name: lead.name, phone: lead.phone }));
+  const network = await networkInfo(client.ip);
+  const blocked = isBlocked(client.ip, network.asn);
+  if (clean(body.website, 200) || tokenState !== "ok" || blocked) {
+    const reason = blocked ? "blocked" : clean(body.website, 200) ? "honeypot" : tokenState;
+    console.warn("Lead dropped", JSON.stringify({ reason, ip: client.ip, network: `${network.asn} ${network.org}`.trim(), country: client.country, name: lead.name, phone: lead.phone }));
     return response.status(200).json({ ok: true, count: false });
   }
 
@@ -54,6 +57,7 @@ export default async function handler(request, response) {
   if (repeats.sameIp > 0) warnings.push(`אותה כתובת IP שלחה כבר ${repeats.sameIp} לידים ב-24 שעות`);
   if (repeats.samePhone > 0) warnings.push("המספר כבר נשלח קודם");
   if (client.country && client.country !== "IL") warnings.push(`נשלח מחוץ לישראל (${client.country})`);
+  if (looksLikeVpn(network.org)) warnings.push(`נשלח דרך VPN / שרת (${network.org})`);
   const params = new URLSearchParams(lead.source);
   const fromMetaAd = Boolean(params.get("fbclid")) || /(^|;\s*)_fbc=/.test(String(request.headers.cookie || "")) || /^(facebook|fb|instagram|ig|meta)$/i.test(params.get("utm_source") || "");
   const countForMeta = warnings.length === 0 && fromMetaAd;
@@ -91,6 +95,7 @@ export default async function handler(request, response) {
       `עמוד: ${lead.placement === "register" ? "עמוד הרשמה (/register)" : "דף הבית"}`,
       `זמן: ${time}`,
       `IP: ${client.ip || "?"} · ${client.city ? `${client.city}, ` : ""}${client.country || "?"} · ${client.device}`,
+      `רשת: ${network.org || "לא ידוע"}${network.asn ? ` (${network.asn})` : ""}`,
       countForMeta ? "📊 נספר בפיקסל של מטא" : "🚫 לא נספר בפיקסל (לא הגיע ממודעת מטא, או חשוד)",
     ].join("\n");
     deliveries.push(

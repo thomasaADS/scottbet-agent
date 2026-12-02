@@ -64,3 +64,36 @@ export function repeatCounts(ip, phone) {
     samePhone: phone ? remember(recentPhones, phone) : 0,
   };
 }
+
+// Networks and addresses that sent fake sign-ups. Matching sign-ups are dropped silently.
+// Add an IP or an AS number here (or in the BLOCKED_LEAD_SOURCES environment variable,
+// comma separated) to block it.
+const BLOCKED = ["178.92.67.21", "AS215294"];
+
+// Organisation names that indicate a VPN, proxy or server rather than a home or mobile connection.
+const VPN_HINTS = /\b(vpn|proxy|hosting|host|datacenter|data center|server|cloud|vps|uab|m247|datacamp|lumina|ovh|hetzner|leaseweb|digitalocean|linode|akamai|vultr|choopa|amazon|aws|google|microsoft|azure|oracle|contabo|scaleway|zenlayer|cdn77|private internet|nordvpn|expressvpn|surfshark|proton|mullvad|tefincom|packethub|clouvider|g-core|gcore|tor|stiftung|foundation)\b/i;
+
+/** Looks up who owns the IP. Never throws; returns empty values on failure. */
+export async function networkInfo(ip) {
+  if (!ip) return { org: "", asn: "" };
+  try {
+    const response = await fetch(`https://ipinfo.io/${encodeURIComponent(ip)}/json`, { signal: AbortSignal.timeout(2000) });
+    if (!response.ok) return { org: "", asn: "" };
+    const data = await response.json();
+    const org = String(data.org || "");
+    const asn = (org.match(/^AS\d+/) || [""])[0];
+    return { org: org.replace(/^AS\d+\s*/, ""), asn };
+  } catch {
+    return { org: "", asn: "" };
+  }
+}
+
+export function isBlocked(ip, asn) {
+  const extra = String(process.env.BLOCKED_LEAD_SOURCES || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const list = [...BLOCKED, ...extra];
+  return list.includes(ip) || (asn !== "" && list.includes(asn));
+}
+
+export function looksLikeVpn(org) {
+  return Boolean(org) && VPN_HINTS.test(org);
+}
