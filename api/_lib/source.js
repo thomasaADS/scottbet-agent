@@ -54,9 +54,10 @@ export function describeSource(search, referrer) {
   if (aiByUtm || aiByReferrer) return { icon: "🤖", label: `צ'אט AI (${(aiByUtm || aiByReferrer)[1]})` };
 
   if (params.get("gclid") || params.get("gbraid") || params.get("wbraid")) return { icon: "🔎", label: "גוגל ממומן (Google Ads)" };
-  if (params.get("fbclid") || /^(facebook|fb|instagram|ig|meta)$/.test(utmSource)) {
+  if (params.get("fbclid") || /^(facebook|fb|instagram|ig|meta|an|msg|threads)$/.test(utmSource)) {
     const paid = /cpc|paid|ads?/.test(utmMedium) || Boolean(params.get("utm_campaign"));
-    const network = /instagram|ig/.test(utmSource) ? "אינסטגרם" : "פייסבוק / אינסטגרם";
+    const networks = { fb: "פייסבוק", facebook: "פייסבוק", ig: "אינסטגרם", instagram: "אינסטגרם", an: "Audience Network", msg: "מסנג'ר", threads: "Threads" };
+    const network = networks[utmSource] || "פייסבוק / אינסטגרם";
     return { icon: "📣", label: `${network} ${paid ? "ממומן" : ""}`.trim() };
   }
   if (params.get("ttclid") || utmSource === "tiktok") return { icon: "📣", label: "טיקטוק ממומן" };

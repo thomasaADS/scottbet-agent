@@ -93,6 +93,8 @@ export default async function handler(request, response) {
       `שם: ${lead.name}`,
       `טלפון: ${lead.phone}`,
       `קמפיין: ${campaign || "ישיר"}`,
+      ...(params.get("utm_term") ? [`קהל: ${params.get("utm_term")}`] : []),
+      ...(params.get("utm_content") ? [`מודעה: ${params.get("utm_content")}`] : []),
       `עמוד: ${lead.placement === "register" ? "עמוד הרשמה (/register)" : "דף הבית"}`,
       `זמן: ${time}`,
       `IP: ${client.ip || "?"} · ${client.city ? `${client.city}, ` : ""}${client.country || "?"} · ${client.device}`,
