@@ -8,6 +8,7 @@
 import { sendMetaEvent } from "./_lib/meta.js";
 import { checkToken, clientInfo, isBlocked, looksLikeVpn, networkInfo, repeatCounts } from "./_lib/guard.js";
 import { describeSource } from "./_lib/source.js";
+import { statusRows } from "./_lib/lead-status.js";
 
 function clean(value, max) {
   return String(value ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
@@ -106,7 +107,10 @@ export default async function handler(request, response) {
           chat_id: TELEGRAM_CHAT_ID,
           text,
           reply_markup: {
-            inline_keyboard: [[{ text: "💬 שליחת וואטסאפ", url: `https://wa.me/${international}?text=${encodeURIComponent(greeting)}` }]],
+            inline_keyboard: [
+              [{ text: "💬 שליחת וואטסאפ", url: `https://wa.me/${international}?text=${encodeURIComponent(greeting)}` }],
+              ...statusRows(),
+            ],
           },
         }),
       }),
