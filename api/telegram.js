@@ -22,7 +22,8 @@ export default async function handler(request, response) {
   const query = update.callback_query;
   if (!query || !String(query.data || "").startsWith("st:")) return response.status(200).json({ ok: true });
 
-  const key = String(query.data).slice(3);
+  // "st:<status>" or "st:<status>:<source>:<ref>" (source "w" = website, "fb" = Facebook form row)
+  const [, key, source, ref] = String(query.data).split(":");
   const label = STATUSES[key];
   const message = query.message;
   if (!label || !message) {
@@ -48,5 +49,19 @@ export default async function handler(request, response) {
     callback_query_id: query.id,
     text: result.ok ? `סומן: ${label}` : "לא הצלחתי לעדכן, נסו שוב",
   });
+
+  // Mirror the status into the Google Sheet when the lead is stored there.
+  if (process.env.LEADS_WEBHOOK_URL && source && ref) {
+    try {
+      await fetch(process.env.LEADS_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "status", source, ref, status: label, by: who, at: time }),
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (error) {
+      console.error("Sheet status update failed", error instanceof Error ? error.message : error);
+    }
+  }
   return response.status(200).json({ ok: true });
 }

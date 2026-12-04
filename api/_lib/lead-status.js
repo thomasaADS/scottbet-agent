@@ -8,15 +8,20 @@ export const STATUSES = {
   irrelevant: "🚫 לא רלוונטי",
 };
 
-export function statusRows() {
+/**
+ * @param {string} [ref] where the lead is stored, e.g. "w:<lead id>" for website
+ *   leads or "fb:<row>" for Facebook-form rows, so the sheet can be updated too.
+ */
+export function statusRows(ref = "") {
+  const data = (key) => (ref ? `st:${key}:${ref}` : `st:${key}`);
   return [
     [
-      { text: STATUSES.answered, callback_data: "st:answered" },
-      { text: STATUSES.noanswer, callback_data: "st:noanswer" },
+      { text: STATUSES.answered, callback_data: data("answered") },
+      { text: STATUSES.noanswer, callback_data: data("noanswer") },
     ],
     [
-      { text: STATUSES.callback, callback_data: "st:callback" },
-      { text: STATUSES.irrelevant, callback_data: "st:irrelevant" },
+      { text: STATUSES.callback, callback_data: data("callback") },
+      { text: STATUSES.irrelevant, callback_data: data("irrelevant") },
     ],
   ];
 }

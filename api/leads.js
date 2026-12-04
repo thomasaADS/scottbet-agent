@@ -65,6 +65,15 @@ export default async function handler(request, response) {
   lead.ip = client.ip;
   lead.country = client.country;
   lead.suspicious = warnings.length > 0;
+  lead.id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  lead.campaign = params.get("utm_campaign") || params.get("utm_source") || "ישיר";
+  lead.adset = params.get("utm_term") || "";
+  lead.ad = params.get("utm_content") || "";
+  lead.city = client.city;
+  lead.device = client.device;
+  lead.network = `${network.org}${network.asn ? ` (${network.asn})` : ""}`;
+  lead.warnings = warnings.join(" | ");
+  lead.countedInPixel = countForMeta;
 
   const { LEADS_WEBHOOK_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = process.env;
   const deliveries = [];
@@ -111,7 +120,7 @@ export default async function handler(request, response) {
           reply_markup: {
             inline_keyboard: [
               [{ text: "💬 שליחת וואטסאפ", url: `https://wa.me/${international}?text=${encodeURIComponent(greeting)}` }],
-              ...statusRows(),
+              ...statusRows(`w:${lead.id}`),
             ],
           },
         }),
