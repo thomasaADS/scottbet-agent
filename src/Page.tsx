@@ -3,7 +3,7 @@ import { SEO_PAGES } from "@/seo/pages";
 import type { SeoPage } from "@/seo/pages";
 
 export function ArticlePage({ page }: { page: SeoPage }) {
-  const related = SEO_PAGES.filter((other) => other.slug !== page.slug);
+  const related = SEO_PAGES.filter((other) => other.slug !== page.slug && (!page.informational || other.informational));
   return (
     <>
       <Nav home={false} />
@@ -16,7 +16,7 @@ export function ArticlePage({ page }: { page: SeoPage }) {
           </div>
           <h1>{page.h1}</h1>
           <p>{page.lead}</p>
-          <a className="cta-btn" href="/#signup">הירשמו לאתר</a>
+          {!page.informational && <a className="cta-btn" href="/#signup">הירשמו לאתר</a>}
         </header>
 
         <article className="seo-body">
@@ -62,18 +62,18 @@ export function ArticlePage({ page }: { page: SeoPage }) {
                 </a>
               </li>
             ))}
-            <li>
+            {!page.informational && <li>
               <a href="/#games">
                 <b>משחקי דמו בחינם</b>
                 <span>גלגל המזל, מכונת מזל, קראש, פלינקו, פנדל וכרטיס גירוד, בלי הרשמה.</span>
               </a>
-            </li>
+            </li>}
           </ul>
-          <a className="cta-btn" href="/#signup">הכנסו עכשיו</a>
+          {!page.informational && <a className="cta-btn" href="/#signup">הכנסו עכשיו</a>}
         </section>
       </main>
       <SiteFooter home={false} />
-      <WhatsappFab />
+      {!page.informational && <WhatsappFab />}
     </>
   );
 }

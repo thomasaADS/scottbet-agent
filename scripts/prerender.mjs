@@ -12,7 +12,6 @@ const template = await readFile(resolve(dist, "index.html"), "utf8");
 
 const esc = (text) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const url = (path) => `${config.siteUrl}${path}`;
-const today = new Date().toISOString().slice(0, 10);
 
 const organization = {
   "@type": "Organization",
@@ -84,7 +83,6 @@ const routes = [
         description: server.HOME_DESCRIPTION,
         inLanguage: "he-IL",
         isPartOf: { "@id": url("/#website") },
-        dateModified: today,
       },
       faqSchema(server.HOME_FAQ),
     ],
@@ -105,7 +103,6 @@ const routes = [
         description: page.description,
         inLanguage: "he-IL",
         isPartOf: { "@id": url("/#website") },
-        dateModified: today,
       },
       {
         "@type": "BreadcrumbList",
@@ -141,7 +138,7 @@ for (const route of routes) {
 
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${routes.filter((route) => !route.noindex).map((route) => `  <url><loc>${url(route.path)}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>${route.path === "/" ? "1.0" : "0.8"}</priority></url>`).join("\n")}
+${routes.filter((route) => !route.noindex).map((route) => `  <url><loc>${url(route.path)}</loc></url>`).join("\n")}
 </urlset>
 `;
 await writeFile(resolve(dist, "sitemap.xml"), sitemap);
