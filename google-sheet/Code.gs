@@ -7,7 +7,8 @@ var WEB_HEADERS = ["תאריך ושעה", "שם", "טלפון", "הגיע מ", "
 function statusButtons(ref) {
   return [
     [{ text: "✅ ענה", callback_data: "st:answered:" + ref }, { text: "📵 לא ענה", callback_data: "st:noanswer:" + ref }],
-    [{ text: "🔁 לחזור אליו", callback_data: "st:callback:" + ref }, { text: "🚫 לא רלוונטי", callback_data: "st:irrelevant:" + ref }]
+    [{ text: "🔁 לחזור אליו", callback_data: "st:callback:" + ref }, { text: "🚫 לא רלוונטי", callback_data: "st:irrelevant:" + ref }],
+    [{ text: "💰 הפקיד", callback_data: "st:dep:" + ref }]
   ];
 }
 
@@ -116,7 +117,7 @@ function sendNewFacebookLeads() {
       "פלטפורמה: " + platform,
       "קמפיין: " + lead["campaign_name"],
       "מודעה: " + lead["ad_name"]
-    ].join("\n"), "fb:" + row);
+    ].join("\n"), "fb:" + row + ":" + String(lead["id"]).replace(/\D/g, ""));
     if (!sent) return;
     props.setProperty("lastRow", String(row));
   }

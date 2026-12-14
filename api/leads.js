@@ -1,17 +1,27 @@
-// Receives the signup form. Forwards each lead to whichever destinations are
-// configured as environment variables in Vercel:
-//   LEADS_WEBHOOK_URL                      - any HTTPS endpoint (CRM, Zapier, Make, Google Sheet script)
-//   TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID  - a Telegram chat or group
-// With nothing configured the request is rejected so that leads are never
-// silently dropped.
+// Receives the signup form and forwards the lead to:
+//   TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID  - the team's Telegram group (required)
+//   LEADS_WEBHOOK_URL                      - the Google Sheet script (optional)
+// and reports CompleteRegistration to Meta for clean sign-ups from Meta ads.
+//
+// The data Meta needs later (click ids, browser, page) is sealed into a hidden
+// link inside the Telegram message, so the status buttons can report
+// QualifiedLead and Purchase without a database.
 
-import { sendMetaEvent } from "./_lib/meta.js";
-import { checkToken, clientInfo, isBlocked, looksLikeVpn, networkInfo, repeatCounts } from "./_lib/guard.js";
+import { sendWebsiteEvent, visitorContext } from "./_lib/meta.js";
+import { checkToken, clientInfo, isAutomated, isBlocked, looksLikeVpn, looksMadeUp, looksOdd, markSent, networkInfo, repeatCounts } from "./_lib/guard.js";
 import { describeSource } from "./_lib/source.js";
-import { statusRows } from "./_lib/lead-status.js";
+import { mainKeyboard } from "./_lib/lead-status.js";
+import { later, tg } from "./_lib/telegram-api.js";
+import { seal } from "./_lib/vault.js";
 
 function clean(value, max) {
   return String(value ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
+}
+
+/** Pretend success so whoever sent it cannot tell it was dropped. */
+function drop(response, reason, details) {
+  console.warn("Lead dropped", JSON.stringify({ reason, ...details }));
+  return response.status(200).json({ ok: true, count: false });
 }
 
 export default async function handler(request, response) {
@@ -34,123 +44,121 @@ export default async function handler(request, response) {
   const origin = describeSource(lead.source, lead.referrer);
   lead.sourceLabel = origin.label;
   const client = clientInfo(request);
-
-  // Bots: hidden field filled, or no valid page token / submitted too fast.
-  // Answer "ok" so the sender cannot tell it was dropped.
-  const tokenState = checkToken(body.token);
   const network = await networkInfo(client.ip);
-  const blocked = isBlocked(client.ip, network.asn);
-  if (clean(body.website, 200) || tokenState !== "ok" || blocked) {
-    const reason = blocked ? "blocked" : clean(body.website, 200) ? "honeypot" : tokenState;
-    console.warn("Lead dropped", JSON.stringify({ reason, ip: client.ip, network: `${network.asn} ${network.org}`.trim(), country: client.country, name: lead.name, phone: lead.phone }));
-    return response.status(200).json({ ok: true, count: false });
-  }
+  const details = { ip: client.ip, network: `${network.asn} ${network.org}`.trim(), country: client.country, name: lead.name, phone: lead.phone };
 
+  // Silent drops: bots and blocked senders.
+  const tokenState = checkToken(body.token);
+  if (clean(body.website, 200)) return drop(response, "honeypot", details);
+  if (tokenState !== "ok") return drop(response, tokenState, details);
+  if (isAutomated(request, body.wd)) return drop(response, "automated", details);
+  if (isBlocked(client.ip, network.asn)) return drop(response, "blocked", details);
+
+  // Visible errors: things a real person can fix.
   if (lead.name.length < 2) return response.status(400).json({ error: "נא להזין שם מלא" });
   const local = lead.phone.replace(/^\+?972/, "0");
-  if (!/^05\d{8}$/.test(local)) return response.status(400).json({ error: "נא להזין מספר נייד ישראלי תקין" });
+  if (!/^05\d{8}$/.test(local) || looksMadeUp(local)) return response.status(400).json({ error: "נא להזין מספר נייד ישראלי תקין" });
   lead.phone = local;
   if (!lead.ageConfirmed) return response.status(400).json({ error: "יש לאשר גיל 18+" });
 
-  // Warning signs: shown in Telegram, and the lead is not reported to Meta.
+  // Same phone again within 30 minutes: already with the team, do not send twice.
   const repeats = repeatCounts(client.ip, lead.phone);
+  if (repeats.duplicatePhone) return drop(response, "duplicate_phone", details);
+
+  // Warning signs: shown in Telegram, and the lead is not reported to Meta.
   const warnings = [];
   if (repeats.sameIp > 0) warnings.push(`אותה כתובת IP שלחה כבר ${repeats.sameIp} לידים ב-24 שעות`);
-  if (repeats.samePhone > 0) warnings.push("המספר כבר נשלח קודם");
+  if (repeats.samePhone > 0) warnings.push("המספר כבר נשלח היום");
+  if (looksOdd(lead.phone)) warnings.push("מספר טלפון שנראה מומצא");
   if (client.country && client.country !== "IL") warnings.push(`נשלח מחוץ לישראל (${client.country})`);
   if (looksLikeVpn(network.org)) warnings.push(`נשלח דרך VPN / שרת (${network.org})`);
+
   const params = new URLSearchParams(lead.source);
-  const fromMetaAd = Boolean(params.get("fbclid")) || /(^|;\s*)_fbc=/.test(String(request.headers.cookie || "")) || /^(facebook|fb|instagram|ig|meta)$/i.test(params.get("utm_source") || "");
+  const host = String(request.headers.host || "scottbet.net");
+  const visitor = visitorContext(request, {
+    search: lead.source,
+    url: `https://${host}${lead.placement === "register" ? "/register" : "/"}`,
+  });
+  const fromMetaAd = Boolean(visitor.fbc) || /^(facebook|fb|instagram|ig|meta|an|msg)$/i.test(params.get("utm_source") || "");
   const countForMeta = warnings.length === 0 && fromMetaAd;
-  lead.ip = client.ip;
-  lead.country = client.country;
-  lead.suspicious = warnings.length > 0;
-  lead.id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  lead.campaign = params.get("utm_campaign") || params.get("utm_source") || "ישיר";
-  lead.adset = params.get("utm_term") || "";
-  lead.ad = params.get("utm_content") || "";
-  lead.city = client.city;
-  lead.device = client.device;
-  lead.network = `${network.org}${network.asn ? ` (${network.asn})` : ""}`;
-  lead.warnings = warnings.join(" | ");
-  lead.countedInPixel = countForMeta;
+
+  Object.assign(lead, {
+    id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    ip: client.ip,
+    country: client.country,
+    city: client.city,
+    device: client.device,
+    network: `${network.org}${network.asn ? ` (${network.asn})` : ""}`,
+    suspicious: warnings.length > 0,
+    warnings: warnings.join(" | "),
+    countedInPixel: countForMeta,
+    campaign: params.get("utm_campaign") || params.get("utm_source") || "ישיר",
+    adset: params.get("utm_term") || "",
+    ad: params.get("utm_content") || "",
+  });
 
   const { LEADS_WEBHOOK_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = process.env;
-  const deliveries = [];
+  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
+    console.error("Lead received but Telegram is not configured");
+    return response.status(503).json({ error: "ההרשמה אינה זמינה כרגע, נסו שוב מאוחר יותר" });
+  }
 
+  const time = new Date().toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "short" });
+  const international = `972${lead.phone.slice(1)}`;
+  const firstName = lead.name.split(/\s+/)[0];
+  const greeting = `היי ${firstName}, כאן scottbet 👋 קיבלנו את הפרטים שהשארת באתר.`;
+  const text = [
+    warnings.length ? "⚠️ ליד חשוד · טופס באתר" : "🟢 ליד חדש · טופס באתר",
+    ...warnings.map((warning) => `⚠️ ${warning}`),
+    `${origin.icon} הגיע מ: ${origin.label}`,
+    `שם: ${lead.name}`,
+    `טלפון: ${lead.phone}`,
+    `קמפיין: ${lead.campaign}`,
+    ...(lead.adset ? [`קהל: ${lead.adset}`] : []),
+    ...(lead.ad ? [`מודעה: ${lead.ad}`] : []),
+    `עמוד: ${lead.placement === "register" ? "עמוד הרשמה (/register)" : "דף הבית"}`,
+    `זמן: ${time}`,
+    `IP: ${client.ip || "?"} · ${client.city ? `${client.city}, ` : ""}${client.country || "?"} · ${client.device}`,
+    `רשת: ${network.org || "לא ידוע"}${network.asn ? ` (${network.asn})` : ""}`,
+    countForMeta ? "📊 נספר בפיקסל של מטא" : "🚫 לא נספר בפיקסל (לא הגיע ממודעת מטא, או חשוד)",
+  ].join("\n");
+
+  // The first emoji (2 UTF-16 units) links to the sealed context for the status buttons.
+  const sealed = seal({ v: 1, id: lead.id, count: countForMeta, visitor });
+  const sent = await tg("sendMessage", {
+    chat_id: TELEGRAM_CHAT_ID,
+    text,
+    entities: [{ type: "text_link", offset: 0, length: 2, url: `https://${host}/#c=${sealed}` }],
+    link_preview_options: { is_disabled: true },
+    reply_markup: mainKeyboard(`w:${lead.id}`, [
+      [{ text: "💬 שליחת וואטסאפ", url: `https://wa.me/${international}?text=${encodeURIComponent(greeting)}` }],
+    ]),
+  });
+  if (!sent.ok) {
+    console.error("Lead delivery to Telegram failed", sent.description);
+    return response.status(502).json({ error: "שגיאה בשליחה, נסו שוב" });
+  }
+  markSent(client.ip, lead.phone);
+
+  // The sheet and Meta must not hold up the visitor's confirmation.
+  const followUps = [];
   if (LEADS_WEBHOOK_URL) {
-    deliveries.push(
+    followUps.push(
       fetch(LEADS_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(lead),
-      }),
+        signal: AbortSignal.timeout(15000),
+      }).catch((error) => console.error("Sheet delivery failed", error instanceof Error ? error.message : error)),
     );
   }
-
-  if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
-    const campaign = new URLSearchParams(lead.source).get("utm_campaign") || new URLSearchParams(lead.source).get("utm_source");
-    const time = new Date().toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "short" });
-    const digits = lead.phone.replace(/\D/g, "");
-    const international = digits.startsWith("972") ? digits : digits.startsWith("0") ? `972${digits.slice(1)}` : digits;
-    const firstName = lead.name.split(/\s+/)[0];
-    const greeting = `היי ${firstName}, כאן scottbet 👋 קיבלנו את הפרטים שהשארת באתר.`;
-    const text = [
-      warnings.length ? "⚠️ ליד חשוד · טופס באתר" : "🟢 ליד חדש · טופס באתר",
-      ...warnings.map((warning) => `⚠️ ${warning}`),
-      `${origin.icon} הגיע מ: ${origin.label}`,
-      `שם: ${lead.name}`,
-      `טלפון: ${lead.phone}`,
-      `קמפיין: ${campaign || "ישיר"}`,
-      ...(params.get("utm_term") ? [`קהל: ${params.get("utm_term")}`] : []),
-      ...(params.get("utm_content") ? [`מודעה: ${params.get("utm_content")}`] : []),
-      `עמוד: ${lead.placement === "register" ? "עמוד הרשמה (/register)" : "דף הבית"}`,
-      `זמן: ${time}`,
-      `IP: ${client.ip || "?"} · ${client.city ? `${client.city}, ` : ""}${client.country || "?"} · ${client.device}`,
-      `רשת: ${network.org || "לא ידוע"}${network.asn ? ` (${network.asn})` : ""}`,
-      countForMeta ? "📊 נספר בפיקסל של מטא" : "🚫 לא נספר בפיקסל (לא הגיע ממודעת מטא, או חשוד)",
-    ].join("\n");
-    deliveries.push(
-      fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_CHAT_ID,
-          text,
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: "💬 שליחת וואטסאפ", url: `https://wa.me/${international}?text=${encodeURIComponent(greeting)}` }],
-              ...statusRows(`w:${lead.id}`),
-            ],
-          },
-        }),
-      }),
-    );
-  }
-
-  if (deliveries.length === 0) {
-    console.error("Lead received but no destination is configured");
-    return response.status(503).json({ error: "ההרשמה אינה זמינה כרגע, נסו שוב מאוחר יותר" });
-  }
-
-  const results = await Promise.allSettled(deliveries);
-  const delivered = results.some((result) => result.status === "fulfilled" && result.value.ok);
-  if (!delivered) {
-    console.error("Lead delivery failed for every destination");
-    return response.status(502).json({ error: "שגיאה בשליחה, נסו שוב" });
-  }
-
-  // The lead reached a destination, so count it as a conversion server-side too.
   const eventId = clean(body.eventId, 80);
   if (countForMeta && /^[\w-]{6,80}$/.test(eventId)) {
-    await sendMetaEvent(request, {
-      name: "Lead",
-      eventId,
-      sourceUrl: `https://${String(request.headers.host ?? "")}/`,
-      phone: lead.phone,
-      firstName: lead.name.split(/\s+/)[0],
-    });
+    followUps.push(sendWebsiteEvent({ name: "CompleteRegistration", eventId, visitor, phone: lead.phone, firstName }));
   }
+  const pending = Promise.allSettled(followUps);
+  const awaitHere = later(pending);
+  if (awaitHere) await awaitHere;
 
   return response.status(200).json({ ok: true, count: countForMeta });
 }

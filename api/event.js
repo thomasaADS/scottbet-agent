@@ -2,7 +2,7 @@
 // counted when the browser pixel is blocked. Deduplicated by event id.
 import { sendMetaEvent } from "./_lib/meta.js";
 
-const ALLOWED = new Set(["PageView", "Contact"]);
+const ALLOWED = new Set(["PageView", "Contact", "Lead"]);
 
 export default async function handler(request, response) {
   if (request.method !== "POST") {

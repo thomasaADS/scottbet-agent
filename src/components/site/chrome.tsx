@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { SEO_PAGES } from "@/seo/pages";
 import { site, whatsappUrl } from "@/site-config";
 import { newEventId, trackPixel, trackServer } from "@/track";
@@ -38,7 +39,34 @@ export function SiteFooter({ home }: { home: boolean }) {
 }
 
 /** Floating WhatsApp button, visible on every page. */
+const WA_CLICK_KEY = "scottbet:wa-click";
+const WA_LEAD_KEY = "scottbet:wa-lead";
+
+/** A visitor who opened WhatsApp and came back to the page counts as a Lead, once per visit. */
+function useWhatsappReturn() {
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const clickedAt = Number(sessionStorage.getItem(WA_CLICK_KEY) || 0);
+        if (!clickedAt || sessionStorage.getItem(WA_LEAD_KEY)) return;
+        const away = Date.now() - clickedAt;
+        if (away < 5000 || away > 60 * 60 * 1000) return;
+        sessionStorage.setItem(WA_LEAD_KEY, "1");
+        const eventId = newEventId("walead");
+        trackPixel("Lead", eventId);
+        trackServer("Lead", eventId);
+      } catch {
+        /* storage unavailable */
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+}
+
 export function WhatsappFab() {
+  useWhatsappReturn();
   return (
     <a
       aria-label="וואטסאפ תמיכה 24/7"
@@ -48,6 +76,11 @@ export function WhatsappFab() {
         const eventId = newEventId("contact");
         trackPixel("Contact", eventId);
         trackServer("Contact", eventId);
+        try {
+          sessionStorage.setItem(WA_CLICK_KEY, String(Date.now()));
+        } catch {
+          /* storage unavailable */
+        }
       }}
       rel="noopener"
       target="_blank"

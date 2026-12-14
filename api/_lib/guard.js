@@ -45,24 +45,61 @@ export function clientInfo(request) {
   return { ip, country, city, device };
 }
 
-// Recent submissions seen by this server instance.
+// Recent successful submissions seen by this server instance (one region, so
+// a warm instance sees most traffic). Recorded only after delivery succeeded,
+// so a failed attempt can be retried by the visitor.
 const recentIps = new Map();
 const recentPhones = new Map();
+const DUPLICATE_PHONE_MS = 30 * 60 * 1000;
 
-function remember(map, key) {
+function prune(map) {
   const now = Date.now();
-  for (const [k, at] of map) if (now - at[at.length - 1] > REPEAT_WINDOW_MS) map.delete(k);
-  const list = (map.get(key) || []).filter((at) => now - at < REPEAT_WINDOW_MS);
-  list.push(now);
-  map.set(key, list);
-  return list.length - 1; // how many earlier submissions in the window
+  for (const [key, times] of map) if (now - times[times.length - 1] > REPEAT_WINDOW_MS) map.delete(key);
 }
 
+function count(map, key) {
+  const now = Date.now();
+  return (map.get(key) || []).filter((at) => now - at < REPEAT_WINDOW_MS);
+}
+
+/** How this IP and phone were seen before, without recording anything. */
 export function repeatCounts(ip, phone) {
+  prune(recentIps);
+  prune(recentPhones);
+  const phoneTimes = phone ? count(recentPhones, phone) : [];
+  const lastPhone = phoneTimes.length ? phoneTimes[phoneTimes.length - 1] : 0;
   return {
-    sameIp: ip ? remember(recentIps, ip) : 0,
-    samePhone: phone ? remember(recentPhones, phone) : 0,
+    sameIp: ip ? count(recentIps, ip).length : 0,
+    samePhone: phoneTimes.length,
+    duplicatePhone: Boolean(lastPhone) && Date.now() - lastPhone < DUPLICATE_PHONE_MS,
   };
+}
+
+/** Call after the lead was delivered. */
+export function markSent(ip, phone) {
+  const now = Date.now();
+  if (ip) recentIps.set(ip, [...count(recentIps, ip), now]);
+  if (phone) recentPhones.set(phone, [...count(recentPhones, phone), now]);
+}
+
+/**
+ * Made-up mobile numbers: the seven digits after the 05X prefix are all the
+ * same, a straight run (1234567 / 7654321), or use only two distinct digits.
+ * @param {string} local e.g. "0521234567"
+ */
+export function looksMadeUp(local) {
+  const tail = local.slice(3);
+  if (/^(\d)\1{6}$/.test(tail)) return true;
+  if ("01234567890".includes(tail) || "09876543210".includes(tail)) return true;
+  if (new Set(tail).size <= 2) return true;
+  return false;
+}
+
+/** Headless or remote-controlled browsers, from the user agent and the page's own report. */
+export function isAutomated(request, reportedByPage) {
+  const agent = String(request.headers["user-agent"] || "");
+  if (reportedByPage === true) return true;
+  return /HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium|python-requests|curl\/|wget/i.test(agent) || agent.length < 20;
 }
 
 // Networks and addresses that sent fake sign-ups. Matching sign-ups are dropped silently.
@@ -96,4 +133,10 @@ export function isBlocked(ip, asn) {
 
 export function looksLikeVpn(org) {
   return Boolean(org) && VPN_HINTS.test(org);
+}
+
+/** Numbers made of three or fewer runs of digits (e.g. 054-7888333): flagged, not blocked. */
+export function looksOdd(local) {
+  const runs = local.slice(3).match(/(\d)\1*/g) || [];
+  return runs.length <= 3;
 }

@@ -307,7 +307,8 @@ function BonusForm({ placement }: { placement: string }) {
       source: firstTouch().search,
       referrer: firstTouch().referrer,
       placement,
-      eventId: newEventId("lead"),
+      eventId: newEventId("reg"),
+      wd: navigator.webdriver === true || /HeadlessChrome/.test(navigator.userAgent),
       token: token.current,
       website: String(data.get("website") ?? ""),
     };
@@ -324,6 +325,9 @@ function BonusForm({ placement }: { placement: string }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(25000),
+      }).catch((failure: unknown) => {
+        throw new Error(failure instanceof Error && failure.name === "TimeoutError" ? "השליחה לוקחת יותר מדי זמן, נסו שוב" : "אין חיבור לאינטרנט, נסו שוב");
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string; count?: boolean };
       if (!response.ok) throw new Error(body.error || "שגיאה בשליחה, נסו שוב");
@@ -331,7 +335,7 @@ function BonusForm({ placement }: { placement: string }) {
         tab.opener = null;
         tab.location.href = siteUrl();
       }
-      if (body.count) trackPixel("Lead", payload.eventId);
+      if (body.count) trackPixel("CompleteRegistration", payload.eventId);
       setOpened(Boolean(tab));
       setStatus("idle");
       setDone(true);

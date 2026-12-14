@@ -33,5 +33,8 @@
       "destination": "https://scottbet.net/:path*",
       "permanent": true
     }
+  ],
+  "regions": [
+    "fra1"
   ]
 }
